@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Device Library Comparator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="shell">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-mark">DLC</div>
+                <div>
+                    <div class="sidebar-title">Device Library</div>
+                    <div class="sidebar-sub">Comparator v1.0</div>
+                </div>
+            </div>
+
+            <nav class="nav-section">
+                <div class="nav-label">Views</div>
+                <button class="nav-btn active" data-view="devices" onclick="setView('devices')">
+                    <span class="nav-icon">◈</span> Devices
+                </button>
+                <button class="nav-btn" data-view="discrepancies" onclick="setView('discrepancies')">
+                    <span class="nav-icon">◬</span> Discrepancies
+                </button>
+                <div class="disc-mode-group" id="disc-mode-group" style="display:none;">
+                    <div class="disc-mode-label">Compare against</div>
+                    <div class="disc-mode-btns">
+                        <button class="disc-mode-btn active" id="disc-btn-vs-db" onclick="setDiscMode('vs-db')">Whole DB</button>
+                        <button class="disc-mode-btn" id="disc-btn-vs-selected" onclick="setDiscMode('vs-selected')">Selected Only</button>
+                    </div>
+                </div>
+            </nav>
+
+            <div class="nav-section">
+                <div class="nav-label">Filter by Library</div>
+                <div class="filter-hint">Toggle libraries to show only devices present in ALL selected.</div>
+                <div class="lib-toggles" id="lib-toggles">
+                    <label class="lib-toggle" data-lib="dell">
+                        <input type="checkbox" value="dell" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">Dell List</span>
+                            <span class="lib-tag tag-csv">CSV</span>
+                        </span>
+                        <span class="lib-count" id="count-dell">-</span>
+                    </label>
+                    <label class="lib-toggle" data-lib="entra">
+                        <input type="checkbox" value="entra" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">Entra ID</span>
+                            <span class="lib-tag tag-csv">CSV</span>
+                        </span>
+                        <span class="lib-count" id="count-entra">-</span>
+                    </label>
+                    <label class="lib-toggle" data-lib="ad">
+                        <input type="checkbox" value="ad" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">Active Directory</span>
+                            <span class="lib-tag tag-csv">CSV</span>
+                        </span>
+                        <span class="lib-count" id="count-ad">-</span>
+                    </label>
+                    <label class="lib-toggle" data-lib="ninja">
+                        <input type="checkbox" value="ninja" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">NinjaOne</span>
+                            <span class="lib-tag tag-csv">CSV</span>
+                        </span>
+                        <span class="lib-count" id="count-ninja">-</span>
+                    </label>
+                    <label class="lib-toggle" data-lib="fortiedr">
+                        <input type="checkbox" value="fortiedr" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">FortiEDR</span>
+                            <span class="lib-tag tag-manual">Manual</span>
+                        </span>
+                        <span class="lib-count" id="count-fortiedr">-</span>
+                    </label>
+                    <label class="lib-toggle" data-lib="forticlient">
+                        <input type="checkbox" value="forticlient" onchange="onLibToggle()">
+                        <span class="toggle-track"><span class="toggle-dot"></span></span>
+                        <span class="lib-info">
+                            <span class="lib-name">FortiClient EMS</span>
+                            <span class="lib-tag tag-manual">Manual</span>
+                        </span>
+                        <span class="lib-count" id="count-forticlient">-</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-label">Import Data</div>
+                <button class="action-btn" onclick="showImport('dell')">Up Dell CSV</button>
+                <button class="action-btn" onclick="showImport('ad')">Up AD CSV</button>
+                <button class="action-btn" onclick="showImport('ninja')">Up NinjaOne CSV</button>
+                <button class="action-btn" onclick="showImport('entra')">Up Entra CSV</button>
+				<button class="action-btn" onclick="showImport('forticlient')">Up FortiClient CSV</button>
+				<button class="action-btn" onclick="showImport('fortiedr')">Up FortiEDR CSV</button>
+                <button class="action-btn" onclick="triggerApiSync()">Sync APIs</button>
+            </div>
+
+            <div class="stat-block">
+                <div class="stat-row">
+                    <span>Total Devices</span>
+                    <span class="stat-val" id="stat-total">-</span>
+                </div>
+                <div class="stat-row">
+                    <span>In All Libraries</span>
+                    <span class="stat-val" id="stat-complete">-</span>
+                </div>
+                <div class="stat-row incomplete">
+                    <span>Missing Libraries</span>
+                    <span class="stat-val" id="stat-incomplete">-</span>
+                </div>
+            </div>
+        </aside>
+
+        <main class="main">
+            <header class="main-header">
+                <div>
+                    <h1 class="view-title" id="view-title">Devices</h1>
+                    <p class="view-sub" id="view-sub">All devices - toggle libraries in sidebar to filter</p>
+                </div>
+                <div class="header-actions">
+                    <div class="ship-filter-group" id="ship-filter-group">
+                        <select id="ship-date-mode" onchange="onShipDateFilter()" class="date-filter-select">
+                            <option value="all">All dates</option>
+                            <option value="under">Shipped under</option>
+                            <option value="over">Shipped over</option>
+                        </select>
+                        <span id="ship-filter-years-wrap" style="display:none;align-items:center;gap:6px;">
+                            <input type="number" id="ship-date-years" min="1" max="20" value="3"
+                                   oninput="onShipDateFilter()" class="date-filter-select" style="width:60px;">
+                            <span class="ship-filter-label">yrs ago</span>
+                        </span>
+                    </div>
+                    <input type="text" id="search-box" placeholder="Search hostname, serial..." oninput="onSearch()">
+                    <span class="device-count" id="device-count">0 devices</span>
+                    <button class="action-btn export-btn" onclick="exportCSV()">&#8595; Export CSV</button>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <div class="table-wrap" id="table-wrap">
+                    <table id="device-table">
+                        <thead>
+                            <tr>
+                                <th onclick="sortBy('hostname')">Hostname <span class="sort-arrow">updown</span></th>
+                                <th onclick="sortBy('serial_number')">Serial # <span class="sort-arrow">updown</span></th>
+                                <th onclick="sortBy('model')">Model / Description <span class="sort-arrow">updown</span></th>
+                                <th onclick="sortBy('location')" class="loc-col">Location <span class="sort-arrow">updown</span></th>
+                                <th onclick="sortBy('ship_date')" class="ship-col">Ship Date <span class="sort-arrow">updown</span></th>
+                                <th class="lib-col-sm">Dell</th>
+                                <th class="lib-col-sm">Entra</th>
+                                <th class="lib-col-sm">AD</th>
+                                <th class="lib-col-sm">Ninja</th>
+                                <th class="lib-col-sm">FortiEDR</th>
+                                <th class="lib-col-sm">FortiClient</th>
+                            </tr>
+                        </thead>
+                        <tbody id="device-tbody">
+                            <tr class="loading-row"><td colspan="9">Loading devices...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="detail-panel" id="detail-panel">
+                    <div class="detail-header">
+                        <div>
+                            <div class="detail-hostname" id="detail-hostname">No device selected</div>
+                            <div class="detail-sub" id="detail-sub">Click a row to view library details</div>
+                        </div>
+                        <button class="detail-close" onclick="closeDetail()">x</button>
+                    </div>
+                    <div class="detail-body" id="detail-body">
+                        <div class="detail-placeholder">Click any row in the table to view that device's data from each library it belongs to.</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal-overlay" id="import-modal" onclick="closeModal(event)">
+        <div class="modal">
+            <h2 class="modal-title" id="modal-title">Import CSV</h2>
+            <p class="modal-sub">Select a CSV file to import. Column headers will be auto-mapped.</p>
+            <div class="drop-zone" id="drop-zone">
+                <div class="drop-icon">^</div>
+                <div>Drop CSV here or click to browse</div>
+                <input type="file" id="csv-file-input" accept=".csv" onchange="onFileSelect()">
+            </div>
+            <div class="modal-hint">
+                Recognized columns: <code>Hostname / ComputerName / Name, Serial Number / Service Tag, MAC Address, IP Address, OS, Model, Manufacturer</code>
+            </div>
+            <div id="import-status" class="import-status"></div>
+            <div class="modal-actions">
+                <button class="btn-ghost" onclick="document.getElementById('import-modal').classList.remove('open')">Cancel</button>
+                <button class="btn-primary" id="import-btn" onclick="doImport()" disabled>Import</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script src="/static/js/app.js"></script>
+	<input type="file" id="file-input" style="display:none" />
+</body>
+</html>

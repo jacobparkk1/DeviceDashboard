@@ -108,6 +108,53 @@ def ingest_dell_csv(db, filepath):
     _log_ingest(db, 'dell', 'ok', count)
     print(f"[DELL] {count} records imported")
     return count
+    
+
+#--------------------------------------------------------------------------------
+# FortiEDR csv ingest
+#--------------------------------------------------------------------------------
+def ingest_fortiedr_csv(db, filepath):
+    import csv
+    count = 0
+
+    with open(filepath, newline='', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f, delimiter=',')
+
+        for row in reader:
+            hostname = row.get('NAME')
+            ip       = row.get('IP')
+            macs     = row.get('MAC ADDRESS','')
+            mac      = macs.split(',')[0].strip() if macs else None
+
+            data = {
+                'ip_address': ip,
+                'mac_address': mac,
+                'os': row.get('OS'),
+                'last_seen': row.get('LAST STATE CHANGE'),
+                'meta': {
+                    'state': row.get('STATE'),
+                    'error': row.get('ERROR CODES'),
+                    'version': row.get('VERSION'),
+                    'last_seen_days': row.get('LAST SEEN (IN DAYS)')
+                }
+            }
+  
+            if not hostname and not mac:
+                continue
+
+            _raw_insert(
+                db,
+                hostname=hostname.upper() if hostname else None,
+                serial=None,
+                source='fortiedr',
+                data=data
+            )
+
+        count += 1
+
+    db.commit()
+    reconcile(db)
+    return count
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +265,29 @@ GENERIC_HEADER_MAP = {
     'tags':                'tags',
 }
 
+IMPORTANT_KEYS_FORTICLIENT = {
+    'name','sn','ip_addr','mac_addr','os_version',
+    'manufacturer','model','last_seen','group_names',
+    'endpoint_policy_name','is_managed','is_ems_online',
+    'av_enabled','edr_enabled','fw_enabled'
+}
+
+LIBRARY_OVERRIDES = {
+    'forticlient': {
+        'device_id': None,  # ignore
+        'name': 'hostname',
+        'sn': 'serial_number',
+        'ip_addr': 'ip_address',
+        'mac_addr': 'mac_address',
+        'os_version': 'os',
+        'manufacturer': 'manufacturer',
+        'model': 'model',
+        'last_seen': 'last_seen',
+        'group_names': 'group',
+        'endpoint_policy_name': 'policy',
+    }
+}
+
 def ingest_generic_csv(db, library, filepath):
     count = 0
     with open(filepath, newline='', encoding='utf-8-sig') as f:
@@ -230,9 +300,15 @@ def ingest_generic_csv(db, library, filepath):
                 if k is None: continue
                 key = k.strip().lower()
                 val = v.strip() if v else None
-                mapped = GENERIC_HEADER_MAP.get(key)
+                override_map = LIBRARY_OVERRIDES.get(library, {})
+                mapped = override_map.get(key) or GENERIC_HEADER_MAP.get(key)
                 if mapped: normalized[mapped] = val
                 raw_meta[k.strip()] = val
+
+            # Strip unneeded data from forticlient csv
+            # comparing against important keys dict
+            if library == 'forticlient':
+                raw_meta = {k: v for k, v in raw_meta.items() if k in IMPORTANT_KEYS_FORTICLIENT}
 
             # For NinjaOne, prefer Display Name over System Name
             # Use explicit priority rather than relying on column order
@@ -248,6 +324,7 @@ def ingest_generic_csv(db, library, filepath):
 
             serial = normalized.get('serial_number')
             if not hostname and not serial:
+                print(f"[FORTICLIENT SKIP] raw row: {dict(row)}")
                 continue
 
             hostname = hostname.upper() if hostname else None
@@ -263,7 +340,7 @@ def ingest_generic_csv(db, library, filepath):
                 'last_seen':     normalized.get('last_seen'),
                 'meta':          raw_meta,
             })
-            count += 1
+        count += 1
 
     db.commit()
     reconcile(db)

@@ -180,6 +180,34 @@ def api_discrepancies():
         print(f"Error: {e}")
         return jsonify([])
 
+@app.route('/api/discrepancies/cross')
+def api_discrepancies_cross():
+    """Cross-library mode: devices present in at least one selected library
+    but missing from at least one other selected library."""
+    try:
+        libs = [l.strip() for l in request.args.get('libs','').split(',') if l.strip()]
+        VALID = {'dell','entra','ad','ninja','fortiedr','forticlient'}
+        libs = [l for l in libs if l in VALID]
+        if len(libs) < 2:
+            return jsonify([])
+        in_any = ' OR '.join([f'in_{l} = 1' for l in libs])
+        in_all = ' AND '.join([f'in_{l} = 1' for l in libs])
+        db = get_db()
+        # Devices that appear in at least one selected library but not all of them
+        rows = db.execute(f'''
+            SELECT id, hostname, serial_number, mac_address, os, last_seen,
+                   model, manufacturer, meta_dell, meta_ninja,
+                   in_dell AS dell, in_entra AS entra, in_ad AS ad,
+                   in_ninja AS ninja, in_fortiedr AS fortiedr, in_forticlient AS forticlient
+            FROM devices
+            WHERE ({in_any}) AND NOT ({in_all})
+            ORDER BY hostname
+        ''').fetchall()
+        return jsonify([dict(r) for r in rows])
+    except Exception as e:
+        print(f"Error: {e}")
+        return jsonify([])
+
 @app.route('/api/stats')
 def api_stats():
     try:
@@ -210,6 +238,20 @@ def api_device_detail(device_id):
     except Exception as e:
         print(f"Error: {e}")
         return jsonify({}), 500
+
+@app.route('/api/device/<int:device_id>', methods=['DELETE'])
+def api_device_delete(device_id):
+    try:
+        db  = get_db()
+        row = db.execute('SELECT id, hostname FROM devices WHERE id = ?', (device_id,)).fetchone()
+        if not row:
+            return jsonify({'status': 'error', 'message': 'Device not found'}), 404
+        db.execute('DELETE FROM devices WHERE id = ?', (device_id,))
+        db.commit()
+        return jsonify({'status': 'ok', 'message': f'Device {row["hostname"]} deleted'})
+    except Exception as e:
+        print(f"Error deleting device {device_id}: {e}")
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 # ── Ingest ────────────────────────────────────────────────
 
@@ -243,4 +285,4 @@ def api_ingest_csv():
 if __name__ == '__main__':
     with app.app_context():
         init_db()
-    app.run(debug=True, port=5000)
+    app.run(host="0.0.0.0", port=5000, debug=False)

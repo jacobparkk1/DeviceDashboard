@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Device Detail</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .device-page { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+
+        .back-btn {
+            display: inline-flex; align-items: center; gap: 8px;
+            font-family: var(--mono); font-size: 12px; color: var(--text-dim);
+            background: none; border: 1px solid var(--border);
+            padding: 6px 14px; cursor: pointer; margin-bottom: 28px;
+            text-decoration: none;
+        }
+        .back-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+        .device-title { font-family: var(--mono); font-size: 22px; font-weight: 600; color: var(--text-hi); }
+        .device-serial { font-family: var(--mono); font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+
+        .lib-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 32px; }
+        .lib-badge {
+            font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+            text-transform: uppercase; padding: 4px 10px;
+            border: 1px solid; border-radius: 2px;
+        }
+        .lib-badge.present { color: var(--green); border-color: var(--green); background: var(--green-dim); }
+        .lib-badge.absent  { color: var(--text-dim); border-color: var(--border); background: var(--bg-2); }
+
+        .lib-block { margin-bottom: 28px; border: 1px solid var(--border); }
+
+        .lib-block-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 16px; background: var(--bg-2);
+            border-bottom: 1px solid var(--border);
+        }
+        .lib-block-name {
+            font-family: var(--mono); font-size: 12px; font-weight: 600;
+            letter-spacing: 1px; text-transform: uppercase; color: var(--text-hi);
+        }
+        .lib-block-tag { font-size: 9px; letter-spacing: 1px; text-transform: uppercase;
+                         font-family: var(--mono); padding: 2px 6px; }
+
+        .lib-data-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+        .lib-data-table tr { border-bottom: 1px solid var(--border); }
+        .lib-data-table tr:last-child { border-bottom: none; }
+        .lib-data-table td { padding: 8px 16px; vertical-align: top; }
+        .lib-data-table td:first-child { color: var(--text-dim); width: 35%; white-space: nowrap; }
+        .lib-data-table td:last-child { color: var(--text); word-break: break-all; }
+
+        .lib-absent-msg { padding: 16px; font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
+
+        .delete-btn {
+            font-family: var(--mono); font-size: 12px; color: var(--red, #e05c5c);
+            background: none; border: 1px solid var(--red, #e05c5c);
+            padding: 6px 14px; cursor: pointer; letter-spacing: 0.5px;
+            transition: background 0.15s, color 0.15s;
+        }
+        .delete-btn:hover { background: var(--red, #e05c5c); color: #fff; }
+        .delete-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* Confirmation modal */
+        .confirm-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.6); z-index: 200;
+            align-items: center; justify-content: center;
+        }
+        .confirm-overlay.open { display: flex; }
+        .confirm-box {
+            background: var(--bg-2, #1a1a1a); border: 1px solid var(--red, #e05c5c);
+            padding: 32px; max-width: 400px; width: 90%;
+        }
+        .confirm-title {
+            font-family: var(--mono); font-size: 15px; font-weight: 600;
+            color: var(--red, #e05c5c); margin-bottom: 10px;
+        }
+        .confirm-msg {
+            font-family: var(--mono); font-size: 12px; color: var(--text-dim);
+            margin-bottom: 24px; line-height: 1.6;
+        }
+        .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        .confirm-cancel {
+            font-family: var(--mono); font-size: 12px; color: var(--text-dim);
+            background: none; border: 1px solid var(--border); padding: 7px 18px; cursor: pointer;
+        }
+        .confirm-cancel:hover { border-color: var(--text-dim); color: var(--text); }
+        .confirm-delete {
+            font-family: var(--mono); font-size: 12px; color: #fff;
+            background: var(--red, #e05c5c); border: 1px solid var(--red, #e05c5c);
+            padding: 7px 18px; cursor: pointer;
+        }
+        .confirm-delete:hover { opacity: 0.85; }
+        .confirm-delete:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body style="background: var(--bg); color: var(--text); min-height: 100vh; overflow: auto;">
+    <div class="device-page">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:28px;">
+            <a class="back-btn" href="/" style="margin-bottom:0;">&#8592; Back to Dashboard</a>
+            <button class="delete-btn" id="delete-btn" onclick="confirmDelete()">&#128465; Delete Device</button>
+        </div>
+        <div id="device-content">
+            <div style="font-family: var(--mono); color: var(--text-dim); padding: 40px 0;">Loading device...</div>
+        </div>
+    </div>
+
+    <!-- Delete confirmation modal -->
+    <div class="confirm-overlay" id="confirm-overlay">
+        <div class="confirm-box">
+            <div class="confirm-title">&#9888; Delete Device?</div>
+            <div class="confirm-msg" id="confirm-msg">
+                This will permanently remove this device from the database.<br>This action cannot be undone.
+            </div>
+            <div class="confirm-actions">
+                <button class="confirm-cancel" onclick="cancelDelete()">Cancel</button>
+                <button class="confirm-delete" id="confirm-delete-btn" onclick="executeDelete()">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    const DEVICE_ID = {{ device_id }};
+
+    const LIB_LABELS = {
+        dell: 'Dell List', entra: 'Entra ID', ad: 'Active Directory',
+        ninja: 'NinjaOne', fortiedr: 'FortiEDR', forticlient: 'FortiClient EMS'
+    };
+    const LIB_TAGS = {
+        dell: 'CSV', entra: 'CSV', ad: 'CSV',
+        ninja: 'CSV', fortiedr: 'Manual', forticlient: 'Manual'
+    };
+    const LIB_TAG_CLASS = {
+        dell: 'tag-csv', entra: 'tag-api', ad: 'tag-csv',
+        ninja: 'tag-api', fortiedr: 'tag-manual', forticlient: 'tag-manual'
+    };
+    const LIBRARIES = ['dell','entra','ad','ninja','fortiedr','forticlient'];
+
+    const SKIP_KEYS = new Set([
+        'id','in_dell','in_entra','in_ad','in_ninja','in_fortiedr','in_forticlient',
+        'meta_dell','meta_entra','meta_ad','meta_ninja','meta_fortiedr','meta_forticlient',
+        'created_at','updated_at'
+    ]);
+	
+	const IMPORTANT_META = {
+		forticlient: [
+		'group_names','endpoint_policy_name','is_managed',
+		'is_ems_online','av_enabled','edr_enabled','fw_enabled','last_seen'
+	],
+	
+  fortiedr: [
+    'state','error','version','last_seen_days'
+  ]
+};
+
+    fetch('/api/device/' + DEVICE_ID)
+        .then(r => r.json())
+        .then(render)
+        .catch(() => {
+            document.getElementById('device-content').innerHTML =
+                '<div style="color:var(--red);font-family:var(--mono)">Failed to load device.</div>';
+        });
+
+    function render(device) {
+        const title = device.hostname || 'Unknown Device';
+        const serial = device.serial_number ? 'Serial: ' + device.serial_number : 'No serial number';
+
+        // Badge row
+        const badges = LIBRARIES.map(lib => {
+            const present = device[lib] || device['in_' + lib];
+            return `<span class="lib-badge ${present ? 'present' : 'absent'}">${LIB_LABELS[lib]}</span>`;
+        }).join('');
+
+        // Common fields block
+        // Pull location from NinjaOne meta if available
+        let deviceLocation = '';
+        const ninjaMeta = device['meta_ninja'] || '{}';
+        try {
+            const nm = JSON.parse(ninjaMeta);
+            deviceLocation = nm['Location'] || nm['location'] || '';
+        } catch(e) {}
+
+        const commonFields = [
+            ['Hostname',      device.hostname],
+            ['Serial Number', device.serial_number],
+            ['Location',      deviceLocation],
+            ['OS',            device.os],
+            ['Model',         device.model],
+            ['Manufacturer',  device.manufacturer],
+            ['Last Seen',     device.last_seen],
+        ].filter(([,v]) => v).map(([k,v]) =>
+            `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`
+        ).join('');
+
+        // Library sections
+        const libSections = LIBRARIES.map(lib => {
+            const present = device[lib] || device['in_' + lib];
+            const metaRaw = device['meta_' + lib];
+            let meta = {};
+            if (metaRaw && metaRaw !== '{}') {
+                try { meta = JSON.parse(metaRaw); } catch(e) {}
+            }
+
+            const tagClass = LIB_TAG_CLASS[lib];
+            const header = `
+                <div class="lib-block-header">
+                    <span class="lib-block-name">${LIB_LABELS[lib]}</span>
+                    <span class="lib-block-tag ${tagClass}">${LIB_TAGS[lib]}</span>
+                </div>`;
+
+            if (!present) {
+                return `<div class="lib-block">${header}
+                    <div class="lib-absent-msg">This device was not found in ${LIB_LABELS[lib]}.</div>
+                </div>`;
+            }
+
+            // Build table from meta — show ALL fields from raw source data
+            // For Dell, pin the three key fields at the top
+            let pinnedRows = '';
+            if (lib === 'dell' && Object.keys(meta).length > 0) {
+                const pinned = [
+                    ['Product Description', meta['Product Description']],
+                    ['Product LOB',         meta['Product LOB']],
+                    ['Ship Date',           meta['Ship Date']],
+                ];
+                pinnedRows = pinned
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => `<tr style="background:var(--bg-2)"><td><strong>${esc(k)}</strong></td><td>${esc(String(v))}</td></tr>`)
+                    .join('');
+            }
+
+            // For NinjaOne: hide raw timestamps when a _formatted version exists,
+            // and hide fields that end in _formatted label (show the label without suffix)
+            const ninjaRawFields = new Set();
+            if (lib === 'ninja') {
+                Object.keys(meta).forEach(k => {
+                    if (k.endsWith('_formatted') || k === 'Last Online_formatted' ||
+                        k === 'Last Update_formatted') {
+                        // The raw field is the key without _formatted
+                        const rawKey = k.replace(/_formatted$/, '').trim();
+                        ninjaRawFields.add(rawKey);
+                    }
+                });
+            }
+
+            const skipKeys = new Set(['Product Description', 'Product LOB', 'Ship Date']);
+
+            const rows = Object.entries(meta)
+                .filter(([k, v]) => {
+                    if (v === null || v === '' || v === '[]' || typeof v === 'object') return false;
+                    if (skipKeys.has(k)) return false;
+                    // For NinjaOne: skip raw timestamp if formatted version exists
+                    if (lib === 'ninja' && ninjaRawFields.has(k)) return false;
+                    return true;
+                })
+                .map(([k, v]) => {
+                    // Clean up _formatted suffix in label
+                    const label = k.replace(/_formatted$/, '').trim();
+                    return `<tr><td>${esc(label)}</td><td>${esc(String(v))}</td></tr>`;
+                })
+                .join('');
+
+            const tableHtml = (pinnedRows || rows)
+                ? `<table class="lib-data-table">${pinnedRows}${rows}</table>`
+                : `<div class="lib-absent-msg">Present in library — no additional metadata stored yet.</div>`;
+
+            return `<div class="lib-block">${header}${tableHtml}</div>`;
+        }).join('');
+
+        document.title = title + ' — Device Detail';
+        document.getElementById('device-content').innerHTML = `
+            <div class="device-title">${esc(title)}</div>
+            <div class="device-serial">${esc(serial)}</div>
+            <div class="lib-badges">${badges}</div>
+            <div class="lib-block">
+                <div class="lib-block-header">
+                    <span class="lib-block-name">Common Fields</span>
+                    <span class="lib-block-tag tag-csv">Merged</span>
+                </div>
+                <table class="lib-data-table">${commonFields}</table>
+            </div>
+            ${libSections}
+        `;
+    }
+
+    function esc(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Delete ────────────────────────────────────────────────
+
+    function confirmDelete() {
+        const hostname = document.querySelector('.device-title')?.textContent || 'this device';
+        document.getElementById('confirm-msg').innerHTML =
+            `Permanently delete <strong style="color:var(--text-hi)">${esc(hostname)}</strong> from the database?<br>
+             <span style="opacity:0.6">This action cannot be undone.</span>`;
+        document.getElementById('confirm-overlay').classList.add('open');
+    }
+
+    function cancelDelete() {
+        document.getElementById('confirm-overlay').classList.remove('open');
+    }
+
+    function executeDelete() {
+        const btn = document.getElementById('confirm-delete-btn');
+        btn.disabled = true;
+        btn.textContent = 'Deleting...';
+
+        fetch('/api/device/' + DEVICE_ID, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'ok') {
+                    // Brief success state before navigating back
+                    btn.textContent = 'Deleted!';
+                    document.getElementById('delete-btn').disabled = true;
+                    setTimeout(() => { window.location.href = '/'; }, 800);
+                } else {
+                    btn.disabled = false;
+                    btn.textContent = 'Delete';
+                    alert('Delete failed: ' + data.message);
+                    document.getElementById('confirm-overlay').classList.remove('open');
+                }
+            })
+            .catch(() => {
+                btn.disabled = false;
+                btn.textContent = 'Delete';
+                alert('Delete failed. Please try again.');
+                document.getElementById('confirm-overlay').classList.remove('open');
+            });
+    }
+
+    // Close modal on overlay click
+    document.getElementById('confirm-overlay').addEventListener('click', function(e) {
+        if (e.target === this) cancelDelete();
+    });
+    </script>
+</body>
+</html>
